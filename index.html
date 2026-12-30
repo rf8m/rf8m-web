@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F7F6F2">
+  <meta name="description" content="rf8m 八分节律 —— 用 8 分钟有结构的微恢复，把下一段专注还给大脑。零账号、离线可用、本地优先。">
+  <title>rf8m · 八分节律 | Relax &amp; Focus in 8 Minutes</title>
+  <link rel="icon" type="image/png" href="assets/logo.png">
+  <link rel="apple-touch-icon" href="assets/logo.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body data-theme="light" data-mode="idle">
+  <div class="ambient" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <img src="assets/logo.png" alt="rf8m logo" class="brand-logo">
+      <div class="brand-text">
+        <span class="brand-name">rf8m</span>
+        <span class="brand-sub">八分节律</span>
+      </div>
+    </div>
+    <nav class="nav" aria-label="主导航">
+      <button class="nav-btn is-active" data-view="desk">节律台</button>
+      <button class="nav-btn" data-view="sounds">声景</button>
+      <button class="nav-btn" data-view="ledger">账本</button>
+      <button class="nav-btn" data-view="method">方法</button>
+    </nav>
+    <div class="top-actions">
+      <button id="btn-mute" class="icon-btn" title="静音 / 取消静音 (M)" aria-label="静音切换">◉</button>
+      <button id="btn-theme" class="icon-btn" title="切换日光 / 夜航" aria-label="主题切换">☾</button>
+    </div>
+  </header>
+
+  <main class="main">
+    <!-- 节律台 -->
+    <section id="view-desk" class="view is-active">
+      <div class="desk">
+        <div class="status-line">
+          <span class="mode-badge"><i class="dot"></i><span id="badge-text">待命 · 随时开始</span></span>
+          <span id="today-line" class="today-line">今日 0 个节律</span>
+        </div>
+
+        <div class="stage">
+          <canvas id="orb" class="orb" aria-hidden="true"></canvas>
+          <svg class="ring" viewBox="0 0 320 320" aria-hidden="true">
+            <circle class="ring-track" cx="160" cy="160" r="132"></circle>
+            <circle id="ring-progress" class="ring-progress" cx="160" cy="160" r="132"></circle>
+          </svg>
+          <div class="stage-center">
+            <div id="phase-kicker" class="phase-kicker">FOCUS · 专注</div>
+            <div id="timer" class="timer" role="timer" aria-live="off">25:00</div>
+            <div id="phase-hint" class="phase-hint">用一句话锚定这一段，然后只管开始</div>
+          </div>
+        </div>
+
+        <div id="acts" class="acts hidden" aria-label="恢复三幕">
+          <div class="act-pill" data-act="unload"><span>01 卸载</span></div>
+          <div class="act-pill" data-act="drift"><span>02 漫恢复</span></div>
+          <div class="act-pill" data-act="gather"><span>03 回拢</span></div>
+        </div>
+
+        <div id="task-box" class="task-box">
+          <label for="task-input" class="sr-only">本段专注目标</label>
+          <input id="task-input" type="text" maxlength="80" autocomplete="off"
+                 placeholder="这一段，只做一件事…（可留空）">
+        </div>
+
+        <div class="controls">
+          <button id="btn-primary" class="btn btn-primary">开始专注</button>
+          <button id="btn-secondary" class="btn btn-ghost">只休息 <span id="sec-recovery-min">8</span> 分钟</button>
+          <button id="btn-reset" class="btn btn-icon hidden" title="重置 (R)">重置</button>
+        </div>
+
+        <div id="duration-row" class="option-row">
+          <span class="opt-label">专注</span>
+          <div class="chips" id="focus-chips"></div>
+          <span class="sep"></span>
+          <span class="opt-label">恢复</span>
+          <div class="chips" id="recovery-chips"></div>
+        </div>
+
+        <div class="option-row quick-sound-row">
+          <span class="opt-label">声景</span>
+          <div class="chips" id="quick-sound-chips"></div>
+        </div>
+
+        <p class="desk-footnote">空格 开始/暂停 · R 重置 · M 静音 ｜ 数据仅存本机，无账号无付费墙</p>
+      </div>
+    </section>
+
+    <!-- 声景 -->
+    <section id="view-sounds" class="view">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">SOUNDSCAPE LAB</p>
+            <h1>声景实验室</h1>
+            <p class="lead">六种声景全部由浏览器实时合成，不用下载音频文件，断网也能用。</p>
+          </div>
+          <div class="volume-box">
+            <label for="volume">主音量 <span id="volume-val">55%</span></label>
+            <input id="volume" type="range" min="0" max="100" value="55">
+          </div>
+        </div>
+        <div id="sound-grid" class="sound-grid"></div>
+        <div class="setting-row">
+          <div>
+            <strong>恢复开始时自动播放</strong>
+            <p>专注阶段默认安静，进入 8 分钟恢复后自动淡入当前声景。</p>
+          </div>
+          <label class="switch"><input id="auto-sound" type="checkbox" checked><span></span></label>
+        </div>
+      </div>
+    </section>
+
+    <!-- 节律账本 -->
+    <section id="view-ledger" class="view">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">RHYTHM LEDGER</p>
+            <h1>节律账本</h1>
+            <p class="lead">记录真实发生的事，不做连胜惩罚，也不编造「提升 N 倍」。</p>
+          </div>
+          <div class="data-actions">
+            <button id="btn-export" class="btn btn-small">导出 JSON</button>
+            <button id="btn-import" class="btn btn-small">导入</button>
+            <button id="btn-clear" class="btn btn-small btn-danger">清空</button>
+            <input id="import-file" type="file" accept="application/json,.json" hidden>
+          </div>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat"><span>今日节律</span><strong id="stat-cycles">0</strong><small>专注 + 恢复</small></div>
+          <div class="stat"><span>今日恢复</span><strong id="stat-rec-min">0</strong><small>分钟</small></div>
+          <div class="stat"><span>累计节律</span><strong id="stat-total">0</strong><small>全部记录</small></div>
+          <div class="stat"><span>平均恢复质量</span><strong id="stat-quality">—</strong><small>1–5 自评</small></div>
+        </div>
+
+        <div class="ledger-section">
+          <h2>近 7 天恢复节律</h2>
+          <div id="week-chart" class="week-chart"></div>
+        </div>
+
+        <div class="ledger-section">
+          <h2>N-of-1 · 我的自我观察</h2>
+          <p class="section-note">同一声景恢复后，下一段专注的完成率。少于 2 次不展示结论，样本仅用于自我观察，不构成因果证明。</p>
+          <div id="n-of-1" class="n-of-1"></div>
+        </div>
+
+        <div class="ledger-section">
+          <h2>最近记录</h2>
+          <div id="recent-list" class="recent-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 方法与设置 -->
+    <section id="view-method" class="view">
+      <div class="panel method-panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">THE METHOD</p>
+            <h1>为什么是 8 分钟</h1>
+            <p class="lead">rf8m 里的 8，是 relax 与 focus 交替循环里的那个「落点」。</p>
+          </div>
+        </div>
+
+        <div class="method-cards">
+          <article class="method-card">
+            <span class="num">01</span>
+            <h3>卸载 · 前 1.5 分钟</h3>
+            <p>用呼吸把身体从高唤醒切下来。屏幕柔化，不做任何需要判断的事。</p>
+          </article>
+          <article class="method-card">
+            <span class="num">02</span>
+            <h3>漫恢复 · 中间 5 分钟</h3>
+            <p>实时合成声景加离屏远眺提示。没有信息流，避免把休息变成另一种多巴胺循环。</p>
+          </article>
+          <article class="method-card">
+            <span class="num">03</span>
+            <h3>回拢 · 最后 1.5 分钟</h3>
+            <p>写下一句话意图，让注意力有方向地回到工作，而不是硬切回去。</p>
+          </article>
+        </div>
+
+        <div class="science-note">
+          <h2>诚实的科学边界</h2>
+          <p>≤10 分钟的微休息对主观精力与疲劳有稳定改善（Albulescu 等，2022，N=2,335，d≈0.35），但<strong>对整体任务表现的提升并不显著</strong>（d=0.16，p=.116）。自然接触的可测认知收益约需 30 分钟真实环境（2025 荟萃分析），因此 8 分钟音景提供的是<strong>主观恢复感与节律保护</strong>，不是医疗手段，也不承诺绩效倍增。</p>
+          <p>番茄工作法的「25+5」并无研究证明优于其他休息安排，所以 rf8m 把时长交还给你，并用账本帮你观察自己真正有效的节奏。</p>
+        </div>
+
+        <div class="settings-box">
+          <h2>偏好设置</h2>
+          <div class="setting-row">
+            <div><strong>呼吸引导</strong><p>卸载阶段使用的节奏</p></div>
+            <select id="setting-breath"></select>
+          </div>
+          <div class="setting-row">
+            <div><strong>严格恢复模式</strong><p>恢复期进入全屏覆盖，隐藏常规导航，仅保留紧急结束</p></div>
+            <label class="switch"><input id="setting-strict" type="checkbox"><span></span></label>
+          </div>
+          <div class="setting-row">
+            <div><strong>阶段提示音</strong><p>专注与恢复切换时的轻柔合成钟声</p></div>
+            <label class="switch"><input id="setting-chime" type="checkbox" checked><span></span></label>
+          </div>
+        </div>
+
+        <div class="shortcuts-box">
+          <h2>快捷键</h2>
+          <div class="kbd-row"><kbd>Space</kbd> 开始 / 暂停 <kbd>R</kbd> 重置 <kbd>M</kbd> 静音 <kbd>Esc</kbd> 关闭弹层</div>
+        </div>
+
+        <p class="about-foot">rf8m · Relax &amp; Focus in 8 Minutes · MIT License · <a href="https://github.com/rf8m/rf8m-web" target="_blank" rel="noopener">GitHub</a></p>
+      </div>
+    </section>
+  </main>
+
+  <!-- 8 分钟恢复沉浸层 -->
+  <div id="recovery-overlay" class="recovery-overlay hidden" role="dialog" aria-modal="true" aria-label="8 分钟恢复">
+    <div class="overlay-inner">
+      <div class="overlay-eyebrow"><span class="dot"></span> rf8m · RECOVERY</div>
+      <div id="overlay-act" class="overlay-act">01 卸载</div>
+      <div id="overlay-timer" class="overlay-timer">08:00</div>
+      <div id="overlay-hint" class="overlay-hint">跟着呼吸，把速度降下来</div>
+      <div id="overlay-breath" class="overlay-breath hidden">吸气 · 2s</div>
+      <div id="overlay-gather" class="overlay-gather hidden">
+        <label for="next-intent">下一段专注，我想做…</label>
+        <div class="gather-row">
+          <input id="next-intent" type="text" maxlength="80" placeholder="一句话就好">
+          <button id="btn-save-intent" class="btn btn-small">记下</button>
+        </div>
+      </div>
+      <div id="overlay-quality" class="overlay-quality hidden">
+        <p>这次恢复感觉如何？</p>
+        <div class="quality-stars" id="quality-stars">
+          <button data-q="1">1</button><button data-q="2">2</button><button data-q="3">3</button><button data-q="4">4</button><button data-q="5">5</button>
+        </div>
+        <button id="btn-finish" class="btn btn-primary">回到节律台</button>
+      </div>
+      <div id="overlay-actions" class="overlay-actions">
+        <button id="btn-overlay-pause" class="btn btn-ghost">暂停</button>
+        <button id="btn-overlay-exit" class="btn btn-ghost">紧急结束</button>
+      </div>
+      <div class="overlay-sound">
+        <span>声景</span>
+        <div id="overlay-sound-chips" class="chips"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

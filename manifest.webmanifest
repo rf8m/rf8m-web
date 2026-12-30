@@ -1,0 +1,14 @@
+{
+  "name": "rf8m · 八分节律",
+  "short_name": "rf8m",
+  "description": "Relax & Focus in 8 Minutes — 恢复优先的专注与放松交替工作台",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F7F6F2",
+  "theme_color": "#6C91C5",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "assets/logo.png", "sizes": "460x460", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
