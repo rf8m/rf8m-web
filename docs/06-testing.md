@@ -71,3 +71,9 @@ Chrome Headless 8 项交互验收全通过：默认模式初始配置、冥想�
 新增咖啡馆模式（`js/modes.js`）、「咖啡馆」Web Audio 合成声景（`js/engine.js`、`js/audio.js`）与「暖灯微尘」零网络动效（`js/background.js`）；`tests/modes.test.js` 增加场景化推荐、静音礼仪与档案隔离断言，`tests/background.test.js` 同步动效计数。`npm test` **31/31 通过**。
 
 Chrome Headless CDP 6 项验收全通过：`?mode=cafe` 直达（节律 25+8、声景 cafe、背景 cafe-glow、chime 关闭、日光主题、25:00 待机、专属按钮与提示文案）、起身恢复层专属 eyebrow 与三幕引导且底层隐藏无叠影、漫恢复「续杯」引导、跨模式自定义隔离、背景工坊「暖灯微尘」卡片、刷新持久化且无 JS 异常。视觉核对节律台与起身恢复层截图，并调整 `.mode-card` 为均分布局，使三张模式卡在桌面宽度下排成一行。
+
+## 9. v0.3.0 个人一天节律重构验收
+
+重构为四个模式（日间专注 / 晨间拉伸 / 下午茶 / 睡前冥想），新增 `kind: 'ritual'` 单段活动协议与历史模式 ID 别名迁移。`npm test` **34/34 通过**（`tests/modes.test.js` 扩充为 12 项，覆盖四模式注册表与新命名、晨间三幕比例与无恢复选项、下午茶/睡前合并依据与静音礼仪、别名迁移与旧档案升级、模式隔离与推荐恢复）。
+
+Chrome Headless CDP 8 项交互验收全通过：默认日间专注与四卡一行布局、`?mode=morning` 单段入口与隐藏恢复控件、晨间三幕引导且无恢复覆盖层、快进完成后账本写入 `mode: 'ritual'` 且不计入交替节律、`?mode=afternoon` 起身续杯沉浸层与「01 · 放手」专属标签、`?mode=bedtime` 4-7-8 + 深夜 + 星尘 + 「01 · 躺定」静息层、旧 `?mode=cafe` / `?mode=meditation` 别名直达、跨模式自定义隔离与切换恢复。四张关键页面截图视觉核对通过，无 JS 异常。

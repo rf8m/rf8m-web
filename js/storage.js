@@ -5,7 +5,7 @@
 
 import {
   DEFAULT_MODE_ID, DEFAULT_BACKGROUND, DEFAULT_SETTINGS, PROFILE_KEYS,
-  getMode, recommendedProfile, profileFromSettings,
+  getMode, recommendedProfile, profileFromSettings, normalizeProfiles,
 } from './modes.js';
 
 export { DEFAULT_BACKGROUND, DEFAULT_SETTINGS };
@@ -36,7 +36,7 @@ function safeWrite(key, value) {
 export function loadSettings() {
   const raw = safeRead(SETTINGS_KEY, {});
   const mode = getMode(raw?.mode || DEFAULT_MODE_ID).id;
-  const profiles = { ...(raw?.profiles || {}) };
+  const profiles = normalizeProfiles(raw?.profiles || {});
   // 旧版数据升级：把原有顶层设置快照为默认模式配置，不丢失用户既有偏好
   if (!profiles[DEFAULT_MODE_ID]) {
     profiles[DEFAULT_MODE_ID] = profileFromSettings({ ...DEFAULT_SETTINGS, ...raw }, DEFAULT_MODE_ID);

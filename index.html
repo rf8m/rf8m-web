@@ -87,11 +87,13 @@
         </div>
 
         <div id="duration-row" class="option-row">
-          <span class="opt-label">专注</span>
+          <span id="focus-opt-label" class="opt-label">专注</span>
           <div class="chips" id="focus-chips"></div>
-          <span class="sep"></span>
-          <span class="opt-label">恢复</span>
-          <div class="chips" id="recovery-chips"></div>
+          <span id="recovery-opt" class="separator-group">
+            <span class="sep"></span>
+            <span id="recovery-opt-label" class="opt-label">恢复</span>
+            <div class="chips" id="recovery-chips"></div>
+          </span>
         </div>
 
         <div class="option-row quick-sound-row">
@@ -110,7 +112,7 @@
           <div>
             <p class="eyebrow">SOUNDSCAPE LAB</p>
             <h1>声景实验室</h1>
-            <p class="lead">六种声景全部由浏览器实时合成，不用下载音频文件，断网也能用。</p>
+            <p class="lead">七种声景全部由浏览器实时合成，不用下载音频文件，断网也能用。</p>
           </div>
           <div class="volume-box">
             <label for="volume">主音量 <span id="volume-val">55%</span></label>
@@ -270,6 +272,7 @@
             <p>写下一句话意图，让注意力有方向地回到工作，而不是硬切回去。</p>
           </article>
         </div>
+        <p class="section-note">各模式沿用同一 18.75% / 62.5% / 18.75% 的三幕时长结构，但动作与提示语随模式改写；晨间拉伸是独立单段活动，不走恢复三幕。</p>
 
         <div class="science-note">
           <h2>诚实的科学边界</h2>
@@ -292,7 +295,7 @@
         <div class="settings-box">
           <h2>偏好设置</h2>
           <div class="setting-row">
-            <div><strong>呼吸引导</strong><p>卸载阶段使用的节奏</p></div>
+            <div><strong>呼吸引导</strong><p>卸载 / 活动阶段使用的节奏</p></div>
             <select id="setting-breath"></select>
           </div>
           <div class="setting-row">

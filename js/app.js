@@ -15,7 +15,7 @@ import {
   getTodayStats, getLast7Days, getNOf1Observations, getTotalStats,
 } from './storage.js';
 import {
-  MODES, DEFAULT_MODE_ID, getMode, getModeOptions, recommendedProfile,
+  ORDERED_MODES, DEFAULT_MODE_ID, getMode, getModeOptions, recommendedProfile,
   profileFromSettings, switchModeProfile, resetModeProfile,
 } from './modes.js';
 
@@ -66,7 +66,7 @@ function applyTheme() {
 }
 
 function renderModeBar() {
-  $('mode-bar').innerHTML = MODES.map((m) => `
+  $('mode-bar').innerHTML = ORDERED_MODES.map((m) => `
     <button class="mode-card ${settings.mode === m.id ? 'is-active' : ''}"
             data-mode-id="${escapeHtml(m.id)}" role="tab"
             aria-selected="${settings.mode === m.id ? 'true' : 'false'}">
@@ -92,8 +92,11 @@ function renderModeSummary() {
   const breathLabel = BREATH_PATTERNS[settings.breath]?.label || settings.breath;
   $('mode-summary-title').textContent = `${mode.name} · 当前设置`;
   $('mode-summary-desc').textContent = mode.desc;
+  const rhythmText = mode.kind === 'ritual'
+    ? `${settings.focusMin} 分钟${c.focusNoun} · 单段活动`
+    : `${settings.focusMin} 分${c.focusNoun} + ${settings.recoveryMin} 分${c.recoveryNoun}`;
   $('mode-summary-items').innerHTML = [
-    ['节律', `${settings.focusMin} 分${c.focusNoun} + ${settings.recoveryMin} 分${c.recoveryNoun}`],
+    ['节律', rhythmText],
     ['呼吸引导', breathLabel],
     ['声景', soundLabel],
     ['背景', `${describeActiveBackground()} · 遮罩 ${settings.background.dim}% · 柔化 ${settings.background.blur}px`],
@@ -440,13 +443,18 @@ function bindBackgroundEvents() {
 }
 
 function renderChips() {
-  const c = modeCopy();
-  const { focusOptions, recoveryOptions } = getModeOptions(settings.mode);
+  const mode = getMode(settings.mode);
+  const c = mode.copy;
+  const { focusOptions, recoveryOptions, kind } = getModeOptions(settings.mode);
+  const isRitual = kind === 'ritual';
+  $('focus-opt-label').textContent = isRitual ? '时长' : c.focusNoun;
   $('focus-chips').innerHTML = focusOptions.map((m) =>
     `<button class="chip ${settings.focusMin === m ? 'is-active' : ''}" data-focus="${m}">${m} 分</button>`).join('');
+  $('recovery-opt').classList.toggle('hidden', isRitual);
   $('recovery-chips').innerHTML = recoveryOptions.map((m) =>
     `<button class="chip ${settings.recoveryMin === m ? 'is-active' : ''}" data-recovery="${m}">${m} 分</button>`).join('');
-  $('btn-secondary').innerHTML = c.secondaryIdle.replace('{rec}', settings.recoveryMin);
+  $('btn-secondary').classList.toggle('hidden', isRitual || !c.secondaryIdle);
+  if (c.secondaryIdle) $('btn-secondary').innerHTML = c.secondaryIdle.replace('{rec}', settings.recoveryMin);
 
   const chipHtml = SOUNDSCAPES.map((s) =>
     `<button class="chip ${settings.soundscape === s.id ? 'is-active' : ''}" data-sound="${s.id}">${s.label}</button>`).join('');
@@ -491,16 +499,39 @@ function syncSettings(patch) {
   renderSettingsUI();
 }
 
+function currentActSpec(snap) {
+  const mode = getMode(settings.mode);
+  return mode.kind === 'ritual' && snap.phase === 'focus' ? mode.acts : undefined;
+}
+
+function currentActs(snap) {
+  return computeActs(snap.plannedSec, currentActSpec(snap));
+}
+
+function renderActPills(acts, activeId, labels = null) {
+  document.querySelectorAll('#acts .act-pill').forEach((el, i) => {
+    const act = acts[i];
+    if (!act) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    el.dataset.act = act.id;
+    el.innerHTML = `<span>0${i + 1} ${escapeHtml(labels?.[i] || act.label)}</span>`;
+    el.classList.toggle('is-active', act.id === activeId);
+  });
+}
+
 function renderDesk(snap = engine.snapshot()) {
   const stats = getTodayStats(ledger);
   $('today-line').textContent = `今日 ${stats.cycles} 个节律 · ${stats.recoveryMin} 分钟恢复`;
 
+  const mode = getMode(settings.mode);
+  const c = mode.copy;
+  const isRitual = mode.kind === 'ritual';
   const phase = snap.phase;
   document.body.dataset.mode = phase === 'idle' ? 'idle' : phase;
+  document.body.dataset.profileKind = mode.kind;
   visual.setMode(phase === 'idle' ? 'idle' : phase);
   background.setMode(phase === 'idle' ? 'idle' : phase);
 
-  const c = modeCopy();
   const isRunning = snap.status === 'running';
   const badgeText = phase === 'idle' ? c.badgeIdle
     : phase === 'focus' ? (isRunning ? c.badgeFocus : '已暂停')
@@ -508,7 +539,7 @@ function renderDesk(snap = engine.snapshot()) {
   $('badge-text').textContent = badgeText;
 
   $('phase-kicker').textContent = phase === 'recovery'
-    ? `RECOVER · ${c.recoveryNoun === '静息' ? '轻柔静息' : '八分恢复'}`
+    ? (c.recoveryNoun === '静息' ? 'STILLNESS · 轻柔静息' : 'RECOVER · 八分恢复')
     : c.kicker;
   $('timer').textContent = formatTime(snap.phase === 'idle' ? settings.focusMin * 60 : snap.remainingSec);
   $('ring-progress').style.strokeDashoffset = String(CIRCUMFERENCE * (1 - snap.progress));
@@ -516,12 +547,23 @@ function renderDesk(snap = engine.snapshot()) {
   if (phase === 'idle') {
     $('phase-hint').textContent = c.hintIdle;
     $('btn-primary').textContent = c.primaryIdle;
-    $('btn-secondary').innerHTML = c.secondaryIdle.replace('{rec}', settings.recoveryMin);
+    if (c.secondaryIdle) $('btn-secondary').innerHTML = c.secondaryIdle.replace('{rec}', settings.recoveryMin);
     $('task-input').placeholder = c.taskPlaceholder;
     $('btn-reset').classList.add('hidden');
     $('duration-row').classList.remove('hidden');
     $('task-box').classList.remove('hidden');
     $('acts').classList.add('hidden');
+  } else if (phase === 'focus' && isRitual) {
+    const acts = currentActs(snap);
+    const { act } = getRecoveryAct(snap.plannedSec, snap.elapsedSec, acts);
+    $('phase-hint').textContent = c.actHints[act.id] || act.hint;
+    $('btn-primary').textContent = isRunning ? c.primaryFocusRunning : c.primaryFocusPaused;
+    $('btn-secondary').classList.add('hidden');
+    $('btn-reset').classList.remove('hidden');
+    $('duration-row').classList.add('hidden');
+    $('task-box').classList.add('hidden');
+    $('acts').classList.remove('hidden');
+    renderActPills(acts, act.id);
   } else if (phase === 'focus') {
     $('phase-hint').textContent = contextSwitches > 0
       ? c.hintFocusSwitches(contextSwitches)
@@ -533,17 +575,16 @@ function renderDesk(snap = engine.snapshot()) {
     $('task-box').classList.add('hidden');
     $('acts').classList.add('hidden');
   } else {
-    const act = getRecoveryAct(snap.plannedSec, snap.elapsedSec, computeActs(snap.plannedSec));
-    $('phase-hint').textContent = c.actHints[act.act.id] || act.act.hint;
+    const acts = currentActs(snap);
+    const { act } = getRecoveryAct(snap.plannedSec, snap.elapsedSec, acts);
+    $('phase-hint').textContent = c.actHints[act.id] || act.hint;
     $('btn-primary').textContent = `${c.recoveryNoun}进行中`;
     $('btn-secondary').textContent = `${c.recoveryNoun}进行中`;
     $('btn-reset').classList.add('hidden');
     $('duration-row').classList.add('hidden');
     $('task-box').classList.add('hidden');
     $('acts').classList.remove('hidden');
-    document.querySelectorAll('.act-pill').forEach((el) => {
-      el.classList.toggle('is-active', el.dataset.act === act.act.id);
-    });
+    renderActPills(acts, act.id, c.actLabels);
   }
 }
 
@@ -576,7 +617,7 @@ function renderOverlay(snap) {
 
   const acts = computeActs(snap.plannedSec);
   const { index, act, actElapsed } = getRecoveryAct(snap.plannedSec, snap.elapsedSec, acts);
-  $('overlay-act').textContent = `0${index + 1} · ${act.label}`;
+  $('overlay-act').textContent = `0${index + 1} · ${c.actLabels?.[index] || act.label}`;
   $('overlay-hint').textContent = c.actHints[act.id] || act.hint;
 
   if (act.id === 'gather') {
@@ -595,10 +636,10 @@ function renderOverlay(snap) {
   }
 }
 
-function logFocus(completed, earlyExit = false) {
+function logFocus(completed, earlyExit = false, modeOverride = 'focus') {
   const snap = engine.snapshot();
   const entry = createSessionRecord({
-    mode: 'focus',
+    mode: modeOverride,
     startedAt: activeMeta.startedAt || Date.now() - snap.elapsedSec * 1000,
     endedAt: Date.now(),
     plannedSec: snap.plannedSec,
@@ -635,9 +676,11 @@ function logRecovery(earlyExit = false) {
 function startFocus() {
   sound.unlock();
   const now = Date.now();
+  const ritual = getMode(settings.mode).kind === 'ritual';
   activeMeta = {
     startedAt: now,
     profile: settings.mode,
+    ritual,
     task: $('task-input').value.trim(),
     soundscape: settings.soundscape,
     breath: settings.breath,
@@ -646,7 +689,19 @@ function startFocus() {
   sound.stop(0.4);
   engine.start({ phase: 'focus', plannedSec: settings.focusMin * 60, now, meta: activeMeta });
   if (settings.chime) sound.playChime('focus-start');
+  if (ritual && settings.autoSound) sound.play(settings.soundscape);
   renderDesk();
+}
+
+function finishRitual() {
+  logFocus(true, false, 'ritual');
+  engine.reset();
+  sound.stop(1.2);
+  if (settings.chime) sound.playChime('recovery-end');
+  ledger = loadLedger();
+  renderDesk();
+  renderLedger();
+  toast(modeCopy().completeToast);
 }
 
 function startRecovery(auto = false) {
@@ -691,7 +746,7 @@ function finishRecovery(earlyExit = false) {
 
 function resetSession() {
   if (engine.phase === 'focus' && engine.snapshot().elapsedSec >= 5) {
-    logFocus(false, true);
+    logFocus(false, true, getMode(settings.mode).kind === 'ritual' ? 'ritual' : 'focus');
   } else if (engine.phase === 'recovery' && !recoveryDone) {
     logRecovery(true);
   }
@@ -725,6 +780,10 @@ function togglePrimary() {
 function handleTick() {
   const snap = engine.snapshot();
   if (snap.justCompleted === 'focus') {
+    if (getMode(settings.mode).kind === 'ritual') {
+      finishRitual();
+      return;
+    }
     logFocus(true);
     ledger = loadLedger();
     if (settings.chime) sound.playChime('recovery-end');
@@ -781,19 +840,21 @@ function renderLedger() {
     ? recent.map((e) => {
       const d = new Date(e.startedAt);
       const time = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-      const label = e.mode === 'focus' ? '专注' : '恢复';
+      const label = e.mode === 'focus' ? '专注' : e.mode === 'ritual' ? '单段活动' : '恢复';
       const title = e.mode === 'focus'
         ? (e.task ? escapeHtml(e.task) : '未命名专注')
-        : `${escapeHtml(SOUNDSCAPES.find((s) => s.id === e.soundscape)?.label || '静默')} · ${e.completed ? '完成' : '中断'}`;
+        : e.mode === 'ritual'
+          ? `${escapeHtml(getMode(e.profile).name)} · ${e.completed ? '完成' : '中断'}`
+          : `${escapeHtml(SOUNDSCAPES.find((s) => s.id === e.soundscape)?.label || '静默')} · ${e.completed ? '完成' : '中断'}`;
       const stars = e.mode === 'recovery' && e.completed
         ? `<span class="q-stars">${[1, 2, 3, 4, 5].map((n) =>
           `<button data-quality-id="${escapeHtml(e.id)}" data-q="${n}" class="${e.quality === n ? 'is-on' : ''}" title="恢复质量 ${n} 分">${n}</button>`).join('')}</span>`
         : '';
       const extra = e.mode === 'focus' && e.contextSwitches ? `${e.contextSwitches} 次切屏` : '';
       const profileTag = e.profile && e.profile !== DEFAULT_MODE_ID
-        ? `<span class="tag tag-profile">${escapeHtml(getMode(e.profile).name.replace('模式', ''))}</span>` : '';
+        ? `<span class="tag tag-profile">${escapeHtml(getMode(e.profile).shortName || getMode(e.profile).name)}</span>` : '';
       return `<div class="recent-row">
-        <div class="recent-left">${profileTag}<span class="tag tag-${e.mode}">${label}</span><span class="recent-title">${title}</span></div>
+        <div class="recent-left">${profileTag}<span class="tag tag-${escapeHtml(e.mode)}">${label}</span><span class="recent-title">${title}</span></div>
         <div class="recent-right"><span>${Math.round(e.actualSec / 60)} 分</span><span>${extra}</span>${stars}<span>${time}</span></div>
       </div>`;
     }).join('')
@@ -831,6 +892,7 @@ function bindEvents() {
 
   $('btn-primary').addEventListener('click', togglePrimary);
   $('btn-secondary').addEventListener('click', () => {
+    if (getMode(settings.mode).kind === 'ritual') return;
     if (engine.phase === 'idle') {
       startRecovery(false);
     } else if (engine.phase === 'focus') {

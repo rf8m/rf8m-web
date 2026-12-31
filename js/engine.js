@@ -57,20 +57,21 @@ export function formatTime(totalSec) {
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
-export function computeActs(totalSec) {
+export function computeActs(totalSec, spec = ACT_SPEC) {
+  if (!spec || !spec.length) return [];
   const result = [];
   let cursor = 0;
   let cumulativeRatio = 0;
-  ACT_SPEC.forEach((spec, index) => {
+  spec.forEach((actSpec, index) => {
     const start = cursor;
-    cumulativeRatio += spec.ratio;
-    const end = index === ACT_SPEC.length - 1
+    cumulativeRatio += actSpec.ratio;
+    const end = index === spec.length - 1
       ? totalSec
       : Math.round(totalSec * cumulativeRatio);
     result.push({
-      id: spec.id,
-      label: spec.label,
-      hint: spec.hint,
+      id: actSpec.id,
+      label: actSpec.label,
+      hint: actSpec.hint,
       start,
       end,
       duration: Math.max(0, end - start),
