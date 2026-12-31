@@ -3,34 +3,15 @@
  * 无账号、无网络、无 Cookie；所有数据仅保存在当前浏览器。
  */
 
+import {
+  DEFAULT_MODE_ID, DEFAULT_BACKGROUND, DEFAULT_SETTINGS, PROFILE_KEYS,
+  getMode, recommendedProfile, profileFromSettings,
+} from './modes.js';
+
+export { DEFAULT_BACKGROUND, DEFAULT_SETTINGS };
+
 export const SETTINGS_KEY = 'rf8m.settings.v1';
 export const LEDGER_KEY = 'rf8m.ledger.v1';
-
-export const DEFAULT_BACKGROUND = {
-  type: 'motion',      // none | motion | image | video
-  preset: 'orb-flow',  // 内置动效 ID
-  presetId: '',        // 网络预设 ID
-  uploadId: '',        // 本地上传资产 ID（IndexedDB）
-  url: '',             // 实际渲染地址（网络预设 / 自定义链接 / objectURL）
-  customUrl: '',       // 用户填写的自定义链接
-  blur: 4,             // px
-  dim: 52,             // 可读性遮罩百分比
-  speed: 1,            // 动效速度倍率
-  scope: 'all',        // all | desk | recovery
-};
-
-export const DEFAULT_SETTINGS = {
-  focusMin: 25,
-  recoveryMin: 8,
-  breath: 'physiological-sigh',
-  soundscape: 'rain',
-  strict: false,
-  volume: 0.55,
-  chime: true,
-  theme: 'light',
-  autoSound: true,
-  background: { ...DEFAULT_BACKGROUND },
-};
 
 function safeRead(key, fallback) {
   try {
@@ -54,10 +35,38 @@ function safeWrite(key, value) {
 
 export function loadSettings() {
   const raw = safeRead(SETTINGS_KEY, {});
+  const mode = getMode(raw?.mode || DEFAULT_MODE_ID).id;
+  const profiles = { ...(raw?.profiles || {}) };
+  // 旧版数据升级：把原有顶层设置快照为默认模式配置，不丢失用户既有偏好
+  if (!profiles[DEFAULT_MODE_ID]) {
+    profiles[DEFAULT_MODE_ID] = profileFromSettings({ ...DEFAULT_SETTINGS, ...raw }, DEFAULT_MODE_ID);
+  }
+  for (const id of Object.keys(profiles)) {
+    if (!profiles[id]) { delete profiles[id]; continue; }
+    profiles[id] = {
+      ...recommendedProfile(id),
+      ...profiles[id],
+      background: { ...DEFAULT_BACKGROUND, ...(profiles[id].background || {}) },
+    };
+  }
+  // 顶层字段是当前生效配置的权威来源，同步回当前模式档案
+  const rawOverlay = {};
+  for (const key of PROFILE_KEYS) {
+    if (raw && Object.prototype.hasOwnProperty.call(raw, key)) rawOverlay[key] = raw[key];
+  }
+  const active = {
+    ...(profiles[mode] || recommendedProfile(mode)),
+    ...rawOverlay,
+    background: { ...DEFAULT_BACKGROUND, ...(rawOverlay.background || profiles[mode]?.background || {}) },
+  };
+  profiles[mode] = active;
   return {
     ...DEFAULT_SETTINGS,
     ...raw,
-    background: { ...DEFAULT_BACKGROUND, ...(raw?.background || {}) },
+    ...active,
+    mode,
+    profiles,
+    background: { ...DEFAULT_BACKGROUND, ...active.background },
   };
 }
 
@@ -107,7 +116,10 @@ export function importData(raw) {
   if (!parsed || parsed.app !== 'rf8m' || !Array.isArray(parsed.ledger)) {
     throw new Error('不是有效的 rf8m 数据文件');
   }
-  if (parsed.settings) saveSettings({ ...DEFAULT_SETTINGS, ...parsed.settings });
+  if (parsed.settings) {
+    safeWrite(SETTINGS_KEY, parsed.settings);
+    saveSettings(loadSettings());
+  }
   saveLedger(parsed.ledger);
   return parsed.ledger.length;
 }

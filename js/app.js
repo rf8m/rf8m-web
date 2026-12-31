@@ -14,11 +14,14 @@ import {
   clearLedger, exportData, importData,
   getTodayStats, getLast7Days, getNOf1Observations, getTotalStats,
 } from './storage.js';
+import {
+  MODES, DEFAULT_MODE_ID, getMode, getModeOptions, recommendedProfile,
+  profileFromSettings, switchModeProfile, resetModeProfile,
+} from './modes.js';
 
 const $ = (id) => document.getElementById(id);
 const CIRCUMFERENCE = 2 * Math.PI * 132;
-const FOCUS_OPTIONS = [15, 25, 45, 50];
-const RECOVERY_OPTIONS = [5, 8, 12];
+const modeCopy = () => getMode(settings.mode).copy;
 
 let settings = loadSettings();
 let ledger = loadLedger();
@@ -60,6 +63,76 @@ function applyTheme() {
   sound.setVolume(settings.volume);
   sound.setMuted($('btn-mute').classList.contains('is-off'));
   background.setTheme(settings.theme);
+}
+
+function renderModeBar() {
+  $('mode-bar').innerHTML = MODES.map((m) => `
+    <button class="mode-card ${settings.mode === m.id ? 'is-active' : ''}"
+            data-mode-id="${escapeHtml(m.id)}" role="tab"
+            aria-selected="${settings.mode === m.id ? 'true' : 'false'}">
+      <span class="mode-icon">${m.icon}</span>
+      <span class="mode-text"><strong>${escapeHtml(m.name)}</strong><small>${escapeHtml(m.tagline)}</small></span>
+    </button>`).join('');
+  $('mode-desc').textContent = getMode(settings.mode).desc;
+}
+
+function describeActiveBackground() {
+  const b = settings.background;
+  if (b.type === 'none') return '关闭背景';
+  if (b.type === 'motion') return MOTION_PRESETS.find((p) => p.id === b.preset)?.label || '内置动效';
+  if (b.type === 'upload') return '我的上传';
+  if (b.type === 'custom') return '自定义链接';
+  return getPresetById(b.presetId)?.label || '网络素材';
+}
+
+function renderModeSummary() {
+  const mode = getMode(settings.mode);
+  const c = mode.copy;
+  const soundLabel = SOUNDSCAPES.find((s) => s.id === settings.soundscape)?.label || settings.soundscape;
+  const breathLabel = BREATH_PATTERNS[settings.breath]?.label || settings.breath;
+  $('mode-summary-title').textContent = `${mode.name} · 当前设置`;
+  $('mode-summary-desc').textContent = mode.desc;
+  $('mode-summary-items').innerHTML = [
+    ['节律', `${settings.focusMin} 分${c.focusNoun} + ${settings.recoveryMin} 分${c.recoveryNoun}`],
+    ['呼吸引导', breathLabel],
+    ['声景', soundLabel],
+    ['背景', `${describeActiveBackground()} · 遮罩 ${settings.background.dim}% · 柔化 ${settings.background.blur}px`],
+    ['主题', settings.theme === 'dark' ? '夜航' : '日光'],
+    ['严格恢复', settings.strict ? '开启' : '关闭'],
+  ].map(([k, v]) => `<div class="mode-summary-item"><span>${escapeHtml(k)}</span><strong>${escapeHtml(v)}</strong></div>`).join('');
+}
+
+async function applyMode(targetId) {
+  const mode = getMode(targetId);
+  if (!mode || mode.id === settings.mode) return;
+  if (engine.phase !== 'idle') { toast('先完成或重置当前节律，再切换模式'); return; }
+  background.releaseObjectUrl();
+  sound.stop(0.3);
+  settings = switchModeProfile(settings, mode.id);
+  saveSettings(settings);
+  bgTab = inferBackgroundTab(settings.background);
+  applyTheme();
+  renderSettingsUI();
+  renderDesk();
+  await restoreBackground();
+  renderBackgroundPanel();
+  toast(`已切换到${mode.name}`);
+}
+
+async function restoreRecommendedMode() {
+  if (engine.phase !== 'idle') { toast('先完成或重置当前节律，再恢复推荐配置'); return; }
+  const mode = getMode(settings.mode);
+  background.releaseObjectUrl();
+  sound.stop(0.3);
+  settings = resetModeProfile(settings, mode.id);
+  saveSettings(settings);
+  bgTab = inferBackgroundTab(settings.background);
+  applyTheme();
+  renderSettingsUI();
+  renderDesk();
+  await restoreBackground();
+  renderBackgroundPanel();
+  toast(`已恢复${mode.name}推荐配置`);
 }
 
 function inferBackgroundTab(b = {}) {
@@ -157,10 +230,15 @@ function renderUploadList() {
 function applyBackground(patch, runtimeUrl = null, renderPanel = true) {
   const b = { ...settings.background, ...patch };
   settings.background = b;
+  settings.profiles = {
+    ...(settings.profiles || {}),
+    [settings.mode]: profileFromSettings(settings),
+  };
   saveSettings(settings);
   const effective = runtimeUrl === null ? b : { ...b, url: runtimeUrl };
   background.apply(effective, settings.theme);
   if (renderPanel) renderBackgroundPanel();
+  renderModeSummary();
 }
 
 function selectPreset(id, kind) {
@@ -238,8 +316,9 @@ async function removeUpload(id) {
   await refreshUploads();
   if (settings.background.uploadId === id) {
     background.releaseObjectUrl();
-    bgTab = 'motion';
-    applyBackground({ type: 'motion', preset: 'orb-flow', presetId: '', uploadId: '', customUrl: '', url: '', blur: 4, dim: 52 });
+    const rec = recommendedProfile(settings.mode).background;
+    bgTab = inferBackgroundTab(rec);
+    applyBackground({ ...rec });
   } else {
     renderBackgroundPanel();
   }
@@ -257,12 +336,14 @@ async function restoreBackground() {
       background.apply({ ...b, url }, settings.theme);
       return;
     }
-    // 备份中引用的本地文件在当前设备不存在，安全回退
-    settings.background = { ...b, type: 'motion', preset: 'orb-flow', presetId: '', uploadId: '', url: '' };
+    // 备份中引用的本地文件在当前设备不存在，安全回退到当前模式推荐背景
+    const rec = recommendedProfile(settings.mode).background;
+    settings.background = { ...rec };
+    settings.profiles = { ...(settings.profiles || {}), [settings.mode]: profileFromSettings(settings) };
     saveSettings(settings);
-    bgTab = 'motion';
+    bgTab = inferBackgroundTab(rec);
     background.apply(settings.background, settings.theme);
-    toast('原上传文件不在本机，已恢复默认动效背景');
+    toast('原上传文件不在本机，已恢复当前模式推荐背景');
     return;
   }
   background.apply(b, settings.theme);
@@ -349,20 +430,23 @@ function bindBackgroundEvents() {
   $('btn-bg-reset').addEventListener('click', () => {
     background.releaseObjectUrl();
     bgTab = 'motion';
-    applyBackground({ ...DEFAULT_BACKGROUND });
-    toast('背景已恢复默认双环流光');
+    const rec = recommendedProfile(settings.mode).background;
+    bgTab = inferBackgroundTab(rec);
+    applyBackground({ ...rec });
+    toast(`背景已恢复${getMode(settings.mode).name}推荐设置`);
   });
 
   background.onError = (msg) => toast(msg);
 }
 
 function renderChips() {
-  $('focus-chips').innerHTML = FOCUS_OPTIONS.map((m) =>
+  const c = modeCopy();
+  const { focusOptions, recoveryOptions } = getModeOptions(settings.mode);
+  $('focus-chips').innerHTML = focusOptions.map((m) =>
     `<button class="chip ${settings.focusMin === m ? 'is-active' : ''}" data-focus="${m}">${m} 分</button>`).join('');
-  $('recovery-chips').innerHTML = RECOVERY_OPTIONS.map((m) =>
+  $('recovery-chips').innerHTML = recoveryOptions.map((m) =>
     `<button class="chip ${settings.recoveryMin === m ? 'is-active' : ''}" data-recovery="${m}">${m} 分</button>`).join('');
-  $('sec-recovery-min').textContent = settings.recoveryMin;
-  $('btn-secondary').innerHTML = `只休息 <span id="sec-recovery-min">${settings.recoveryMin}</span> 分钟`;
+  $('btn-secondary').innerHTML = c.secondaryIdle.replace('{rec}', settings.recoveryMin);
 
   const chipHtml = SOUNDSCAPES.map((s) =>
     `<button class="chip ${settings.soundscape === s.id ? 'is-active' : ''}" data-sound="${s.id}">${s.label}</button>`).join('');
@@ -392,10 +476,16 @@ function renderSettingsUI() {
   $('volume-val').textContent = `${Math.round(settings.volume * 100)}%`;
   renderChips();
   renderSoundGrid();
+  renderModeBar();
+  renderModeSummary();
 }
 
 function syncSettings(patch) {
   settings = { ...settings, ...patch };
+  settings.profiles = {
+    ...(settings.profiles || {}),
+    [settings.mode]: profileFromSettings(settings),
+  };
   saveSettings(settings);
   applyTheme();
   renderSettingsUI();
@@ -410,39 +500,43 @@ function renderDesk(snap = engine.snapshot()) {
   visual.setMode(phase === 'idle' ? 'idle' : phase);
   background.setMode(phase === 'idle' ? 'idle' : phase);
 
+  const c = modeCopy();
   const isRunning = snap.status === 'running';
-  const badgeText = phase === 'idle' ? '待命 · 随时开始'
-    : phase === 'focus' ? (isRunning ? '专注中 · 安静地做一件事' : '已暂停')
-      : (recoveryDone ? '恢复完成' : '8 分钟恢复中');
+  const badgeText = phase === 'idle' ? c.badgeIdle
+    : phase === 'focus' ? (isRunning ? c.badgeFocus : '已暂停')
+      : (recoveryDone ? `${c.recoveryNoun}完成` : `${settings.recoveryMin} 分钟${c.recoveryNoun}中`);
   $('badge-text').textContent = badgeText;
 
-  $('phase-kicker').textContent = phase === 'recovery' ? 'RECOVER · 八分恢复' : 'FOCUS · 专注';
+  $('phase-kicker').textContent = phase === 'recovery'
+    ? `RECOVER · ${c.recoveryNoun === '静息' ? '轻柔静息' : '八分恢复'}`
+    : c.kicker;
   $('timer').textContent = formatTime(snap.phase === 'idle' ? settings.focusMin * 60 : snap.remainingSec);
   $('ring-progress').style.strokeDashoffset = String(CIRCUMFERENCE * (1 - snap.progress));
 
   if (phase === 'idle') {
-    $('phase-hint').textContent = '用一句话锚定这一段，然后只管开始';
-    $('btn-primary').textContent = '开始专注';
-    $('btn-secondary').innerHTML = `只休息 <span id="sec-recovery-min">${settings.recoveryMin}</span> 分钟`;
+    $('phase-hint').textContent = c.hintIdle;
+    $('btn-primary').textContent = c.primaryIdle;
+    $('btn-secondary').innerHTML = c.secondaryIdle.replace('{rec}', settings.recoveryMin);
+    $('task-input').placeholder = c.taskPlaceholder;
     $('btn-reset').classList.add('hidden');
     $('duration-row').classList.remove('hidden');
     $('task-box').classList.remove('hidden');
     $('acts').classList.add('hidden');
   } else if (phase === 'focus') {
     $('phase-hint').textContent = contextSwitches > 0
-      ? `已安静记录 ${contextSwitches} 次切屏 · 看见就好，不必自责`
-      : '注意力在这里。切屏只会被安静地记下';
-    $('btn-primary').textContent = isRunning ? '暂停' : '继续专注';
-    $('btn-secondary').textContent = '切到恢复';
+      ? c.hintFocusSwitches(contextSwitches)
+      : c.hintFocus;
+    $('btn-primary').textContent = isRunning ? c.primaryFocusRunning : c.primaryFocusPaused;
+    $('btn-secondary').textContent = `切到${c.recoveryNoun}`;
     $('btn-reset').classList.remove('hidden');
     $('duration-row').classList.add('hidden');
     $('task-box').classList.add('hidden');
     $('acts').classList.add('hidden');
   } else {
     const act = getRecoveryAct(snap.plannedSec, snap.elapsedSec, computeActs(snap.plannedSec));
-    $('phase-hint').textContent = act.act.hint;
-    $('btn-primary').textContent = '恢复进行中';
-    $('btn-secondary').textContent = '恢复进行中';
+    $('phase-hint').textContent = c.actHints[act.act.id] || act.act.hint;
+    $('btn-primary').textContent = `${c.recoveryNoun}进行中`;
+    $('btn-secondary').textContent = `${c.recoveryNoun}进行中`;
     $('btn-reset').classList.add('hidden');
     $('duration-row').classList.add('hidden');
     $('task-box').classList.add('hidden');
@@ -460,11 +554,14 @@ function renderOverlay(snap) {
     return;
   }
   overlay.classList.remove('hidden');
+  const c = modeCopy();
+  $('overlay-eyebrow').innerHTML = `<span class="dot"></span> ${escapeHtml(c.overlayEyebrow)}`;
   $('overlay-timer').textContent = formatTime(snap.remainingSec);
+  $('gather-label').textContent = c.gatherLabel;
 
   if (recoveryDone) {
-    $('overlay-act').textContent = '恢复完成';
-    $('overlay-hint').textContent = '把这份松弛，带进下一段专注';
+    $('overlay-act').textContent = `${c.recoveryNoun}完成`;
+    $('overlay-hint').textContent = c.overlayDoneHint;
     $('overlay-breath').classList.add('hidden');
     $('overlay-gather').classList.add('hidden');
     $('overlay-quality').classList.remove('hidden');
@@ -480,7 +577,7 @@ function renderOverlay(snap) {
   const acts = computeActs(snap.plannedSec);
   const { index, act, actElapsed } = getRecoveryAct(snap.plannedSec, snap.elapsedSec, acts);
   $('overlay-act').textContent = `0${index + 1} · ${act.label}`;
-  $('overlay-hint').textContent = act.hint;
+  $('overlay-hint').textContent = c.actHints[act.id] || act.hint;
 
   if (act.id === 'gather') {
     $('overlay-breath').classList.add('hidden');
@@ -508,6 +605,7 @@ function logFocus(completed, earlyExit = false) {
     actualSec: snap.elapsedSec,
     completed,
     earlyExit,
+    profile: settings.mode,
     contextSwitches,
     task: activeMeta.task || $('task-input').value.trim(),
   });
@@ -527,6 +625,7 @@ function logRecovery(earlyExit = false) {
     earlyExit,
     soundscape: activeMeta.soundscape || settings.soundscape,
     breath: activeMeta.breath || settings.breath,
+    profile: settings.mode,
     quality: recoveryQuality,
   });
   ledger = appendEntry(entry);
@@ -538,6 +637,7 @@ function startFocus() {
   const now = Date.now();
   activeMeta = {
     startedAt: now,
+    profile: settings.mode,
     task: $('task-input').value.trim(),
     soundscape: settings.soundscape,
     breath: settings.breath,
@@ -553,6 +653,7 @@ function startRecovery(auto = false) {
   const now = Date.now();
   activeMeta = {
     startedAt: now,
+    profile: settings.mode,
     soundscape: settings.soundscape,
     breath: settings.breath,
     auto,
@@ -585,7 +686,7 @@ function finishRecovery(earlyExit = false) {
   ledger = loadLedger();
   renderDesk();
   renderLedger();
-  toast(earlyExit ? '已结束恢复，记录已保存' : '一次完整的 8 分钟，已记入账本');
+  toast(earlyExit ? '已结束恢复，记录已保存' : modeCopy().completeToast);
 }
 
 function resetSession() {
@@ -689,8 +790,10 @@ function renderLedger() {
           `<button data-quality-id="${escapeHtml(e.id)}" data-q="${n}" class="${e.quality === n ? 'is-on' : ''}" title="恢复质量 ${n} 分">${n}</button>`).join('')}</span>`
         : '';
       const extra = e.mode === 'focus' && e.contextSwitches ? `${e.contextSwitches} 次切屏` : '';
+      const profileTag = e.profile && e.profile !== DEFAULT_MODE_ID
+        ? `<span class="tag tag-profile">${escapeHtml(getMode(e.profile).name.replace('模式', ''))}</span>` : '';
       return `<div class="recent-row">
-        <div class="recent-left"><span class="tag tag-${e.mode}">${label}</span><span class="recent-title">${title}</span></div>
+        <div class="recent-left">${profileTag}<span class="tag tag-${e.mode}">${label}</span><span class="recent-title">${title}</span></div>
         <div class="recent-right"><span>${Math.round(e.actualSec / 60)} 分</span><span>${extra}</span>${stars}<span>${time}</span></div>
       </div>`;
     }).join('')
@@ -699,21 +802,19 @@ function renderLedger() {
 
 function switchView(name) {
   if (engine.phase === 'recovery' && !recoveryDone) {
-    toast('恢复进行中，先让这 8 分钟完整发生');
+    toast(`先让这 ${settings.recoveryMin} 分钟${modeCopy().recoveryNoun}完整发生`);
     return;
   }
   document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.view === name));
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('is-active', v.id === `view-${name}`));
+  if (name === 'method') renderModeSummary();
   if (name === 'ledger') renderLedger();
   if (name === 'sounds') renderSoundGrid();
   if (name === 'background') refreshUploads().then(() => { if (bgTab === 'upload') renderBackgroundPanel(); });
 }
 
 function selectSoundscape(id) {
-  settings.soundscape = id;
-  saveSettings(settings);
-  renderChips();
-  renderSoundGrid();
+  syncSettings({ soundscape: id });
   sound.unlock();
   if (engine.phase === 'recovery' || sound.currentId) {
     sound.play(id);
@@ -721,6 +822,11 @@ function selectSoundscape(id) {
 }
 
 function bindEvents() {
+  $('mode-bar').addEventListener('click', (e) => {
+    const card = e.target.closest('[data-mode-id]');
+    if (card) applyMode(card.dataset.modeId);
+  });
+  $('btn-mode-reset').addEventListener('click', restoreRecommendedMode);
   document.querySelectorAll('.nav-btn').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
 
   $('btn-primary').addEventListener('click', togglePrimary);
@@ -784,7 +890,7 @@ function bindEvents() {
   $('btn-overlay-exit').addEventListener('click', () => finishRecovery(true));
   $('btn-save-intent').addEventListener('click', () => {
     gatherIntent = $('next-intent').value.trim();
-    toast(gatherIntent ? '已记下，下一段专注会带着它开始' : '留空也可以，回到节律台再写');
+    toast(gatherIntent ? modeCopy().gatherToast : '留空也可以，回到节律台再写');
   });
   $('quality-stars').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-q]');
@@ -865,6 +971,14 @@ function bindEvents() {
 }
 
 function init() {
+  const params = new URLSearchParams(location.search);
+  const initialMode = params.get('mode');
+  if (initialMode && getMode(initialMode).id !== settings.mode) {
+    settings = switchModeProfile(settings, initialMode);
+    saveSettings(settings);
+    bgTab = inferBackgroundTab(settings.background);
+  }
+  saveSettings(settings);
   applyTheme();
   renderSettingsUI();
   renderBackgroundPanel();
@@ -874,7 +988,6 @@ function init() {
   bindEvents();
   bindBackgroundEvents();
   restoreBackground();
-  const params = new URLSearchParams(location.search);
   const initialView = params.get('view');
   if (['desk', 'sounds', 'background', 'ledger', 'method'].includes(initialView)) switchView(initialView);
   const initialBg = params.get('bg');

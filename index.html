@@ -45,6 +45,11 @@
     <!-- 节律台 -->
     <section id="view-desk" class="view is-active">
       <div class="desk">
+        <div class="mode-switch">
+          <div id="mode-bar" class="mode-bar" role="tablist" aria-label="使用模式"></div>
+          <p id="mode-desc" class="mode-desc"></p>
+        </div>
+
         <div class="status-line">
           <span class="mode-badge"><i class="dot"></i><span id="badge-text">待命 · 随时开始</span></span>
           <span id="today-line" class="today-line">今日 0 个节律</span>
@@ -132,7 +137,7 @@
             <h1>背景工坊</h1>
             <p class="lead">内置动效离线可用；免费网络素材与你上传的照片/视频只在主动选择时加载，文件仅存本机。</p>
           </div>
-          <button id="btn-bg-reset" class="btn btn-small">恢复默认背景</button>
+          <button id="btn-bg-reset" class="btn btn-small">恢复推荐背景</button>
         </div>
 
         <div class="bg-tabs" id="bg-type-chips" role="tablist" aria-label="背景类型">
@@ -272,6 +277,18 @@
           <p>番茄工作法的「25+5」并无研究证明优于其他休息安排，所以 rf8m 把时长交还给你，并用账本帮你观察自己真正有效的节奏。</p>
         </div>
 
+        <div class="mode-summary-box">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">MODE PROFILE</p>
+              <h2 id="mode-summary-title">默认模式</h2>
+              <p id="mode-summary-desc" class="lead"></p>
+            </div>
+            <button id="btn-mode-reset" class="btn btn-small">恢复本模式推荐</button>
+          </div>
+          <div id="mode-summary-items" class="mode-summary-items"></div>
+        </div>
+
         <div class="settings-box">
           <h2>偏好设置</h2>
           <div class="setting-row">
@@ -301,13 +318,13 @@
   <!-- 8 分钟恢复沉浸层 -->
   <div id="recovery-overlay" class="recovery-overlay hidden" role="dialog" aria-modal="true" aria-label="8 分钟恢复">
     <div class="overlay-inner">
-      <div class="overlay-eyebrow"><span class="dot"></span> rf8m · RECOVERY</div>
+      <div id="overlay-eyebrow" class="overlay-eyebrow"><span class="dot"></span> rf8m · RECOVERY</div>
       <div id="overlay-act" class="overlay-act">01 卸载</div>
       <div id="overlay-timer" class="overlay-timer">08:00</div>
       <div id="overlay-hint" class="overlay-hint">跟着呼吸，把速度降下来</div>
       <div id="overlay-breath" class="overlay-breath hidden">吸气 · 2s</div>
       <div id="overlay-gather" class="overlay-gather hidden">
-        <label for="next-intent">下一段专注，我想做…</label>
+        <label id="gather-label" for="next-intent">下一段专注，我想做…</label>
         <div class="gather-row">
           <input id="next-intent" type="text" maxlength="80" placeholder="一句话就好">
           <button id="btn-save-intent" class="btn btn-small">记下</button>

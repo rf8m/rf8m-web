@@ -129,11 +129,12 @@ export function computeRemaining(startedAt, plannedSec, now = Date.now()) {
 export function createSessionRecord({
   mode, startedAt, endedAt, plannedSec, actualSec, completed,
   contextSwitches = 0, task = '', soundscape = '', breath = '', quality = null,
-  earlyExit = false,
+  earlyExit = false, profile = 'default',
 }) {
   return {
     id: `${new Date(startedAt).toISOString()}-${mode}`,
     mode,
+    profile,
     startedAt,
     endedAt,
     plannedSec,
