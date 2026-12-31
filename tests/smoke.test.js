@@ -47,3 +47,11 @@ test('无外部运行时依赖或分析脚本', () => {
   assert.ok(!/<script[^>]+src="https?:/i.test(html), '不应引入外部脚本');
   assert.ok(!/fonts\.googleapis|googletagmanager|umami|plausible/i.test(html), '不应引入外链字体或统计 SDK');
 });
+
+test('恢复模式隐藏底层节律台，避免半透明沉浸层透出叠影', () => {
+  const css = readFileSync(join(root, 'css/styles.css'), 'utf8');
+  assert.match(
+    css,
+    /body\[data-mode='recovery'\]\s+\.topbar,\s*\n\s*body\[data-mode='recovery'\]\s+\.main\s*\{[^}]*opacity:\s*0/,
+  );
+});

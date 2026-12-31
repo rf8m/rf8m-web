@@ -379,7 +379,13 @@ kbd {
 }
 .about-foot { margin: 32px 0 0; font-size: 0.76rem; color: var(--muted); }
 
-/* 恢复沉浸层 */
+/* 恢复沉浸层：模态期间隐藏底层节律台，避免半透明恢复层透出主界面造成叠影 */
+.topbar, .main { transition: opacity 0.4s var(--ease); }
+body[data-mode='recovery'] .topbar,
+body[data-mode='recovery'] .main {
+  opacity: 0;
+  pointer-events: none;
+}
 .recovery-overlay {
   position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
   background:
