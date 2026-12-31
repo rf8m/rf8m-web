@@ -12,6 +12,7 @@ export const MOTION_PRESETS = [
   { id: 'aurora', label: '极光渐层', desc: '低饱和色带缓慢起伏，适合长时间注视', icon: '〜' },
   { id: 'stardust', label: '星尘微粒', desc: '稀疏微粒轻缓漂浮，夜航主题下更安静', icon: '·' },
   { id: 'tide', label: '潮汐波纹', desc: '自下而上的柔和波纹，配合呼吸节奏', icon: '◌' },
+  { id: 'cafe-glow', label: '暖灯微尘', desc: '午后靠窗的斜射暖光与缓慢浮尘', icon: '◍' },
 ];
 
 // Unsplash License：https://unsplash.com/license （免费商用，无需署名，允许热链）
@@ -376,6 +377,36 @@ export class BackgroundMotion {
         ctx.lineWidth = 28 + phase * 40;
         ctx.strokeStyle = rgba(i % 2 ? b : a, alpha);
         ctx.stroke();
+      }
+    } else if (this.preset === 'cafe-glow') {
+      // 午后靠窗的两团斜射暖光
+      const warm = dark ? [214, 158, 104] : [198, 146, 94];
+      const cream = dark ? [236, 205, 164] : [226, 192, 150];
+      for (let i = 0; i < 2; i++) {
+        const x = w * (0.28 + i * 0.44) + Math.sin(this.t * 0.09 + i * 2) * w * 0.05;
+        const y = h * (0.32 + i * 0.14);
+        const r = Math.max(w, h) * 0.45;
+        const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+        grad.addColorStop(0, rgba(warm, base * 0.72));
+        grad.addColorStop(0.55, rgba(cream, base * 0.22));
+        grad.addColorStop(1, rgba(cream, 0));
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+      }
+      // 光柱里缓慢上浮的微尘
+      const count = 36;
+      for (let i = 0; i < count; i++) {
+        const seed = i * 91.37;
+        const x = ((Math.sin(seed) * 0.5 + 0.5) * w + Math.sin(this.t * 0.12 + i * 0.7) * 18 + w) % w;
+        const y = ((Math.cos(seed * 1.3) * 0.5 + 0.5) * h - this.t * (1.8 + (i % 4) * 0.6) + h * 10) % h;
+        const alpha = (dark ? 0.3 : 0.22) * (0.55 + 0.45 * Math.sin(this.t * 0.5 + i));
+        const dot = ctx.createRadialGradient(x, y, 0, x, y, 7);
+        dot.addColorStop(0, rgba(cream, alpha));
+        dot.addColorStop(1, rgba(cream, 0));
+        ctx.fillStyle = dot;
+        ctx.beginPath();
+        ctx.arc(x, y, 7, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
   }

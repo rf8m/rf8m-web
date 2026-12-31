@@ -216,6 +216,25 @@ export class SoundEngine {
         this._noise('pink').connect(lp).connect(tg).connect(out);
         break;
       }
+      case 'cafe': {
+        // 室内暖底噪：低通棕噪垫底，近似远处人声与空间混响
+        const room = this._filter('lowpass', 520, 0.7);
+        const rg = this._gain(0.34);
+        this._noise('brown').connect(room).connect(rg).connect(out);
+        this._lfo(0.06, 110, room.frequency);
+        // 中频轻声起伏：带通粉噪被极缓 LFO 调制，不形成可辨识语音
+        const murmur = this._filter('bandpass', 760, 1.4);
+        const mg = this._gain(0.14);
+        this._noise('pink').connect(murmur).connect(mg).connect(out);
+        this._lfo(0.11, 0.05, mg.gain);
+        // 杯碟轻碰：双慢速 LFO 叠加推起高频带通，偶发而不规律
+        const clink = this._filter('bandpass', 3400, 6);
+        const cg = this._gain(0.03);
+        this._noise('white').connect(clink).connect(cg).connect(out);
+        this._lfo(0.037, 0.018, cg.gain);
+        this._lfo(0.083, 0.01, cg.gain);
+        break;
+      }
       case 'white':
       default: {
         const lp = this._filter('lowpass', 2600, 0.5);

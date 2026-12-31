@@ -132,7 +132,7 @@ body[data-mode='recovery'] .ambient {
 .mode-card {
   display: flex; align-items: center; gap: 12px; text-align: left;
   padding: 11px 16px; border-radius: 14px; border: 1.5px solid var(--line);
-  background: var(--surface); color: var(--ink); min-width: 220px; flex: 0 1 265px;
+  background: var(--surface); color: var(--ink); min-width: 200px; flex: 1 1 220px;
   transition: border-color 0.25s, background-color 0.25s, transform 0.25s var(--ease);
 }
 .mode-card:hover { border-color: var(--accent); transform: translateY(-1px); }

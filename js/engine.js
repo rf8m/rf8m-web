@@ -46,6 +46,7 @@ export const SOUNDSCAPES = [
   { id: 'wind', label: '林风', desc: '低通慢扫 · 极缓 LFO', icon: '〜' },
   { id: 'night', label: '深夜', desc: '低频暖噪 · 微失谐泛音', icon: '☾' },
   { id: 'chord', label: '暖和弦', desc: '三音正弦 · 慢速呼吸', icon: '♪' },
+  { id: 'cafe', label: '咖啡馆', desc: '暖底噪 · 杯碟轻响 · 建议戴耳机', icon: '◉' },
   { id: 'white', label: '柔白噪', desc: '平滑白噪 · 遮蔽杂音', icon: '░' },
 ];
 

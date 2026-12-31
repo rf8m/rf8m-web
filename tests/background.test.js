@@ -20,7 +20,7 @@ globalThis.localStorage = {
 };
 
 test('预设目录完整且 ID 唯一', () => {
-  assert.equal(MOTION_PRESETS.length, 4);
+  assert.equal(MOTION_PRESETS.length, 5);
   assert.equal(IMAGE_PRESETS.length, 4);
   assert.equal(VIDEO_PRESETS.length, 4);
   assert.equal(new Set(ALL_PRESETS.map((p) => p.id)).size, ALL_PRESETS.length);

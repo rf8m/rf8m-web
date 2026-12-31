@@ -17,7 +17,7 @@ globalThis.localStorage = {
 };
 
 test('模式注册表结构完整且与现有目录一致', () => {
-  assert.ok(MODES.length >= 2);
+  assert.ok(MODES.length >= 3);
   const ids = MODES.map((m) => m.id);
   assert.equal(new Set(ids).size, ids.length, '模式 ID 必须唯一');
   assert.equal(new Set(MODES.map((m) => m.name)).size, MODES.length, '模式名称必须唯一');
@@ -59,6 +59,26 @@ test('默认模式与冥想模式的推荐配置有明确差异', () => {
   assert.equal(m.background.preset, 'aurora');
   assert.ok(getModeOptions('meditation').focusOptions.includes(10));
   assert.ok(!getModeOptions(DEFAULT_MODE_ID).focusOptions.includes(10));
+});
+
+test('咖啡馆模式具备场景化推荐与静音礼仪', () => {
+  const d = recommendedProfile(DEFAULT_MODE_ID);
+  const c = recommendedProfile('cafe');
+  assert.equal(c.focusMin, 25);
+  assert.equal(c.recoveryMin, 8);
+  assert.equal(c.soundscape, 'cafe');
+  assert.equal(c.chime, false, '公共空间默认不外放提示音');
+  assert.equal(c.background.preset, 'cafe-glow');
+  assert.equal(c.background.type, 'motion', '推荐背景应为零网络内置动效');
+  assert.equal(c.theme, 'light');
+  assert.notDeepEqual(d.background, c.background);
+  assert.match(getMode('cafe').copy.actHints.drift, /续杯|起身/);
+
+  const s = switchModeProfile({ ...DEFAULT_SETTINGS, focusMin: 45 }, 'cafe');
+  assert.equal(s.mode, 'cafe');
+  assert.equal(s.soundscape, 'cafe');
+  assert.equal(s.profiles.default.focusMin, 45);
+  assert.equal(s.profiles.cafe.chime, false);
 });
 
 test('默认推荐配置与 DEFAULT_SETTINGS 保持一致', () => {
