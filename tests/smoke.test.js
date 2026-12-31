@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,9 +9,15 @@ const html = readFileSync(join(root, 'index.html'), 'utf8');
 const app = readFileSync(join(root, 'js/app.js'), 'utf8');
 const sw = readFileSync(join(root, 'sw.js'), 'utf8');
 
-test('app.js 引用的所有 DOM ID 均存在于 index.html', () => {
+test('所有 JS 引用的 DOM ID 均存在于 index.html', () => {
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
-  const refs = new Set([...app.matchAll(/\$\('([^']+)'\)/g)].map((m) => m[1]));
+  const refs = new Set();
+  for (const name of readdirSync(join(root, 'js'))) {
+    if (!name.endsWith('.js')) continue;
+    const src = readFileSync(join(root, 'js', name), 'utf8');
+    for (const m of src.matchAll(/\$\('([^']+)'\)/g)) refs.add(m[1]);
+    for (const m of src.matchAll(/getElementById\('([^']+)'\)/g)) refs.add(m[1]);
+  }
   const missing = [...refs].filter((id) => !ids.has(id));
   assert.deepEqual(missing, [], `缺失的 DOM ID: ${missing.join(', ')}`);
 });

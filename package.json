@@ -1,6 +1,6 @@
 {
   "name": "rf8m-web",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "rf8m · 八分节律 — 恢复优先的专注与放松交替工作台",

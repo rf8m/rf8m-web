@@ -11,7 +11,13 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="css/styles.css">
 </head>
-<body data-theme="light" data-mode="idle">
+<body data-theme="light" data-mode="idle" data-bg-active="false" data-bg-type="motion">
+  <div id="bg-layer" class="bg-layer" aria-hidden="true">
+    <canvas id="bg-canvas" class="bg-canvas"></canvas>
+    <img id="bg-image" class="bg-media hidden" alt="">
+    <video id="bg-video" class="bg-media hidden" muted loop playsinline preload="none"></video>
+    <div id="bg-scrim" class="bg-scrim"></div>
+  </div>
   <div class="ambient" aria-hidden="true"></div>
 
   <header class="topbar">
@@ -25,6 +31,7 @@
     <nav class="nav" aria-label="主导航">
       <button class="nav-btn is-active" data-view="desk">节律台</button>
       <button class="nav-btn" data-view="sounds">声景</button>
+      <button class="nav-btn" data-view="background">背景</button>
       <button class="nav-btn" data-view="ledger">账本</button>
       <button class="nav-btn" data-view="method">方法</button>
     </nav>
@@ -112,6 +119,78 @@
             <p>专注阶段默认安静，进入 8 分钟恢复后自动淡入当前声景。</p>
           </div>
           <label class="switch"><input id="auto-sound" type="checkbox" checked><span></span></label>
+        </div>
+      </div>
+    </section>
+
+    <!-- 背景工坊 -->
+    <section id="view-background" class="view">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">BACKDROP STUDIO</p>
+            <h1>背景工坊</h1>
+            <p class="lead">内置动效离线可用；免费网络素材与你上传的照片/视频只在主动选择时加载，文件仅存本机。</p>
+          </div>
+          <button id="btn-bg-reset" class="btn btn-small">恢复默认背景</button>
+        </div>
+
+        <div class="bg-tabs" id="bg-type-chips" role="tablist" aria-label="背景类型">
+          <button class="chip is-active" data-bg-type="motion">内置动效</button>
+          <button class="chip" data-bg-type="image">免费图片</button>
+          <button class="chip" data-bg-type="video">免费视频</button>
+          <button class="chip" data-bg-type="upload">我的上传</button>
+          <button class="chip" data-bg-type="custom">自定义链接</button>
+          <button class="chip" data-bg-type="none">关闭背景</button>
+        </div>
+
+        <div id="bg-preset-area" class="bg-section"></div>
+
+        <div id="bg-upload-area" class="bg-section hidden">
+          <div id="bg-dropzone" class="dropzone" tabindex="0" role="button" aria-label="选择或拖入图片与视频">
+            <span class="drop-icon">＋</span>
+            <strong>拖入或点击选择图片 / 视频</strong>
+            <small>图片 ≤ 20 MB，视频 ≤ 100 MB · 支持 JPG / PNG / WebP / GIF / MP4 / WebM · 不上传服务器</small>
+          </div>
+          <input id="bg-file-input" type="file" accept="image/*,video/*" multiple hidden>
+          <div id="bg-upload-list" class="upload-list"></div>
+        </div>
+
+        <div id="bg-custom-area" class="bg-section hidden">
+          <div class="custom-row">
+            <label for="bg-url-input" class="sr-only">图片或视频直链</label>
+            <input id="bg-url-input" type="url" placeholder="粘贴 https:// 开头的图片或视频直链，例如 .jpg / .mp4">
+            <button id="bg-url-apply" class="btn btn-small">应用链接</button>
+          </div>
+          <p class="section-note">仅支持 http/https 直链；链接失效时会自动提示。外部资源需要联网，且不会被缓存到离线包。</p>
+        </div>
+
+        <div id="bg-controls" class="bg-controls">
+          <div class="bg-slider">
+            <label for="bg-dim">可读性遮罩 <span id="bg-dim-val">52%</span></label>
+            <input id="bg-dim" type="range" min="0" max="85" value="52">
+          </div>
+          <div class="bg-slider">
+            <label for="bg-blur">背景柔化 <span id="bg-blur-val">4 px</span></label>
+            <input id="bg-blur" type="range" min="0" max="20" value="4">
+          </div>
+          <div class="bg-slider">
+            <label for="bg-speed">动效速度 <span id="bg-speed-val">1.0×</span></label>
+            <input id="bg-speed" type="range" min="4" max="16" value="10">
+          </div>
+          <div class="bg-slider">
+            <label for="bg-scope">显示范围</label>
+            <select id="bg-scope">
+              <option value="all">全部界面</option>
+              <option value="desk">仅节律台</option>
+              <option value="recovery">仅恢复沉浸层</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="bg-notes">
+          <p><strong>素材来源与许可：</strong>图片来自 <a href="https://unsplash.com/license" target="_blank" rel="noopener">Unsplash License</a>，视频来自 <a href="https://mixkit.co/license/#videoFree" target="_blank" rel="noopener">Mixkit Free License</a>（仅收录标注为 Free 的素材）。外部资源由对应 CDN 提供，rf8m 不转售、不二次分发素材。</p>
+          <p><strong>隐私与性能：</strong>默认背景为零网络的本地 Canvas 动效；上传文件存于浏览器 IndexedDB，不进入账本备份 JSON，清除浏览器数据即删除。视频默认静音循环，页面切到后台自动暂停；开启系统「减少动态效果」时停止动画与视频自动播放。</p>
         </div>
       </div>
     </section>

@@ -1,10 +1,10 @@
-# 06 · 测试报告（v0.1.0）
+# 06 · 测试报告
 
-执行时间：2026-12-30 23:05 CST ｜ 环境：Node v22.23.4、Python HTTP Server
+v0.1.0 首次执行：2026-12-30 23:05 CST ｜ v0.1.1 复测：2026-12-31 08:15 CST ｜ 环境：Node v22.23.4、Python HTTP Server、Chrome Headless
 
 ## 1. 自动化测试
 
-命令：`npm test`（`node --test tests/*.test.js`）— **17/17 通过**
+命令：`npm test`（`node --test tests/*.test.js`）— **当前 22/22 通过**（v0.1.0 基线 17/17）
 
 | 套件 | 覆盖内容 |
 |---|---|
@@ -36,4 +36,20 @@
 - Web 平台无法在标签页后台持续播放受保护的计时界面，也未做系统级网站屏蔽；计时用绝对时间戳保证准确，严格模式仅作用于当前页面的沉浸层。
 - 浏览器要求用户首次交互后才能启动 AudioContext；首次点击「开始」或声景卡片时自动解锁。
 - 本地预览若用 `file://` 直接打开会因 ES Modules 的 CORS 策略失败，需通过 HTTP 服务访问（GitHub Pages 与 PWA 无此问题）。
-- 无自动化浏览器端到端测试环境；已用 DOM ID 静态一致性检查弥补，后续接入 Playwright。
+- 浏览器端到端验收为一次性 CDP 脚本，尚未纳入 `npm test`；后续可接入 Playwright 做回归。
+
+## 5. v0.1.1 背景工坊测试补充
+
+新增 `tests/background.test.js`（5 项）：预设目录完整性与许可字段、外部 URL 协议白名单、上传类型与体积限制、旧设置自动补齐背景默认字段、SW 仅缓存同源资源。smoke 套件扩展为检查所有 `js/*.js` 的 DOM ID 引用。
+
+真实浏览器交互验收（CDP，8 项全通过）：
+1. 免费图片预设切换（`bgActive=true`、`img.src` 指向 Unsplash、设置持久化）
+2. 遮罩与柔化滑块实时生效并写入设置
+3. 免费视频预设切换（`video.src` 指向 Mixkit）
+4. 自定义链接应用及 `javascript:` 协议拒绝
+5. 「关闭背景」真正隐藏背景层
+6. IndexedDB 上传并应用为 `blob:` 背景
+7. `scope=recovery` 下专注阶段隐藏、恢复阶段显示
+8. 页面刷新后从 IndexedDB 自动恢复上传背景
+
+验收捕获并修复 3 个缺陷：「关闭背景」仅切面板未生效、「我的上传」切换时未刷新列表、待机计时器显示 `00:00`（现显示设定专注时长）；另将 Service Worker 同源缓存策略改为网络优先，避免发布后旧脚本滞留。详见 `docs/09-background-studio.md`。

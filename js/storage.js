@@ -6,6 +6,19 @@
 export const SETTINGS_KEY = 'rf8m.settings.v1';
 export const LEDGER_KEY = 'rf8m.ledger.v1';
 
+export const DEFAULT_BACKGROUND = {
+  type: 'motion',      // none | motion | image | video
+  preset: 'orb-flow',  // 内置动效 ID
+  presetId: '',        // 网络预设 ID
+  uploadId: '',        // 本地上传资产 ID（IndexedDB）
+  url: '',             // 实际渲染地址（网络预设 / 自定义链接 / objectURL）
+  customUrl: '',       // 用户填写的自定义链接
+  blur: 4,             // px
+  dim: 52,             // 可读性遮罩百分比
+  speed: 1,            // 动效速度倍率
+  scope: 'all',        // all | desk | recovery
+};
+
 export const DEFAULT_SETTINGS = {
   focusMin: 25,
   recoveryMin: 8,
@@ -16,6 +29,7 @@ export const DEFAULT_SETTINGS = {
   chime: true,
   theme: 'light',
   autoSound: true,
+  background: { ...DEFAULT_BACKGROUND },
 };
 
 function safeRead(key, fallback) {
@@ -39,7 +53,12 @@ function safeWrite(key, value) {
 }
 
 export function loadSettings() {
-  return { ...DEFAULT_SETTINGS, ...safeRead(SETTINGS_KEY, {}) };
+  const raw = safeRead(SETTINGS_KEY, {});
+  return {
+    ...DEFAULT_SETTINGS,
+    ...raw,
+    background: { ...DEFAULT_BACKGROUND, ...(raw?.background || {}) },
+  };
 }
 
 export function saveSettings(settings) {

@@ -5,6 +5,11 @@ import {
 import { SoundEngine } from './audio.js';
 import { OrbVisual } from './visuals.js';
 import {
+  MOTION_PRESETS, IMAGE_PRESETS, VIDEO_PRESETS, getPresetById,
+  validateExternalUrl, validateAssetFile, describeBytes,
+  MediaStore, BackgroundController,
+} from './background.js';
+import {
   loadSettings, saveSettings, loadLedger, appendEntry, updateEntryQuality,
   clearLedger, exportData, importData,
   getTodayStats, getLast7Days, getNOf1Observations, getTotalStats,
@@ -20,7 +25,12 @@ let ledger = loadLedger();
 const engine = new RhythmEngine();
 const sound = new SoundEngine();
 const visual = new OrbVisual($('orb'));
+const background = new BackgroundController();
+const mediaStore = new MediaStore();
 
+let bgAssets = [];
+let bgThumbUrls = [];
+let bgTab = inferBackgroundTab(settings.background);
 let contextSwitches = 0;
 let recoveryQuality = null;
 let gatherIntent = '';
@@ -49,6 +59,301 @@ function applyTheme() {
   if (meta) meta.content = settings.theme === 'dark' ? '#13171B' : '#F7F6F2';
   sound.setVolume(settings.volume);
   sound.setMuted($('btn-mute').classList.contains('is-off'));
+  background.setTheme(settings.theme);
+}
+
+function inferBackgroundTab(b = {}) {
+  if (b.type === 'none') return 'none';
+  if (b.uploadId) return 'upload';
+  const preset = getPresetById(b.presetId);
+  if (preset) return preset.url.endsWith('.mp4') ? 'video' : 'image';
+  if (b.customUrl && b.url === b.customUrl) return 'custom';
+  return 'motion';
+}
+
+function releaseBgThumbs() {
+  bgThumbUrls.forEach((u) => URL.revokeObjectURL(u));
+  bgThumbUrls = [];
+}
+
+function renderBackgroundPanel() {
+  const b = settings.background;
+  document.querySelectorAll('#bg-type-chips [data-bg-type]').forEach((el) => {
+    el.classList.toggle('is-active', el.dataset.bgType === bgTab);
+  });
+
+  const area = $('bg-preset-area');
+  const uploadArea = $('bg-upload-area');
+  const customArea = $('bg-custom-area');
+  area.classList.add('hidden');
+  uploadArea.classList.add('hidden');
+  customArea.classList.add('hidden');
+  releaseBgThumbs();
+
+  if (bgTab === 'motion' || bgTab === 'image' || bgTab === 'video') {
+    area.classList.remove('hidden');
+    const presets = bgTab === 'motion' ? MOTION_PRESETS : bgTab === 'image' ? IMAGE_PRESETS : VIDEO_PRESETS;
+    const isActive = (p) => bgTab === 'motion'
+      ? (b.type === 'motion' && b.preset === p.id)
+      : (b.type === bgTab && b.presetId === p.id);
+    area.innerHTML = `<div class="bg-grid">${presets.map((p) => {
+      const thumb = bgTab === 'motion'
+        ? `<div class="bg-thumb">${p.icon}</div>`
+        : `<div class="bg-thumb"><img src="${escapeHtml(p.thumb)}" alt="" loading="lazy"></div>`;
+      const meta = bgTab === 'motion'
+        ? '<div class="bg-source"><span>本地实时绘制 · 离线可用</span></div>'
+        : `<div class="bg-source"><span>${escapeHtml(p.source)} · ${escapeHtml(p.license)}</span></div>`;
+      return `<button class="bg-card ${isActive(p) ? 'is-active' : ''}" data-bg-preset="${escapeHtml(p.id)}" data-bg-kind="${bgTab}">
+        ${isActive(p) ? '<span class="bg-badge">使用中</span>' : ''}
+        ${thumb}
+        <div class="bg-card-body"><strong>${escapeHtml(p.label)}</strong><small>${escapeHtml(p.desc)}</small>${meta}</div>
+      </button>`;
+    }).join('')}</div>${bgTab === 'motion'
+      ? '<p class="bg-license-note">动效全部由本机浏览器实时绘制，不联网、不下载素材，并随专注 / 恢复模式变色。</p>'
+      : `<p class="bg-license-note">网络素材需联网加载，不写入离线缓存。许可详情见页面底部说明，点击卡片即可预览。</p>`}`;
+  } else if (bgTab === 'upload') {
+    uploadArea.classList.remove('hidden');
+    renderUploadList();
+  } else if (bgTab === 'custom') {
+    customArea.classList.remove('hidden');
+    if (b.customUrl && $('bg-url-input').value !== b.customUrl) $('bg-url-input').value = b.customUrl;
+  }
+
+  $('bg-controls').classList.toggle('hidden', bgTab === 'none');
+  $('bg-dim').value = b.dim;
+  $('bg-dim-val').textContent = `${b.dim}%`;
+  $('bg-blur').value = b.blur;
+  $('bg-blur-val').textContent = `${b.blur} px`;
+  $('bg-speed').value = Math.round(b.speed * 10);
+  $('bg-speed-val').textContent = `${Number(b.speed).toFixed(1)}×`;
+  $('bg-speed').closest('.bg-slider').classList.toggle('hidden', b.type !== 'motion' || bgTab === 'none');
+  $('bg-scope').value = b.scope;
+}
+
+function renderUploadList() {
+  $('bg-upload-list').innerHTML = bgAssets.length
+    ? bgAssets.map((a) => {
+      const thumb = a.kind === 'image'
+        ? (() => {
+          const url = URL.createObjectURL(a.blob);
+          bgThumbUrls.push(url);
+          return `<div class="upload-thumb"><img src="${url}" alt=""></div>`;
+        })()
+        : '<div class="upload-thumb">▶</div>';
+      const active = settings.background.type === a.kind && settings.background.uploadId === a.id;
+      const kind = a.kind === 'video' ? '视频' : '图片';
+      return `<div class="upload-row ${active ? 'is-active' : ''}">
+        ${thumb}
+        <div class="upload-info"><strong>${escapeHtml(a.name)}</strong><small>${kind} · ${describeBytes(a.size)} · 仅存本机</small></div>
+        <div class="upload-actions">
+          <button class="btn btn-small" data-bg-use="${escapeHtml(a.id)}">${active ? '使用中' : '使用'}</button>
+          <button class="btn btn-small btn-danger" data-bg-delete="${escapeHtml(a.id)}">删除</button>
+        </div>
+      </div>`;
+    }).join('')
+    : '<div class="empty">还没有上传文件。把一张照片或一段短视频拖进上面的区域，它会保存在当前浏览器里。</div>';
+}
+
+function applyBackground(patch, runtimeUrl = null, renderPanel = true) {
+  const b = { ...settings.background, ...patch };
+  settings.background = b;
+  saveSettings(settings);
+  const effective = runtimeUrl === null ? b : { ...b, url: runtimeUrl };
+  background.apply(effective, settings.theme);
+  if (renderPanel) renderBackgroundPanel();
+}
+
+function selectPreset(id, kind) {
+  const preset = getPresetById(id);
+  if (!preset) return;
+  background.releaseObjectUrl();
+  bgTab = kind;
+  applyBackground({
+    type: kind,
+    preset: kind === 'motion' ? preset.id : settings.background.preset,
+    presetId: kind === 'motion' ? '' : preset.id,
+    uploadId: '',
+    customUrl: '',
+    url: kind === 'motion' ? '' : preset.url,
+    blur: kind === 'motion' ? 4 : 6,
+    dim: kind === 'motion' ? 52 : 48,
+  });
+  toast(`已切换背景：${preset.label}`);
+}
+
+async function refreshUploads() {
+  try {
+    bgAssets = await mediaStore.list();
+  } catch {
+    bgAssets = [];
+  }
+}
+
+async function handleUploadFiles(files) {
+  const list = [...files];
+  if (!list.length) return;
+  let okCount = 0;
+  for (const file of list) {
+    const check = validateAssetFile(file);
+    if (!check.ok) { toast(`${file.name || '文件'}：${check.reason}`); continue; }
+    const id = `bg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    try {
+      await mediaStore.put(file, { id, kind: check.kind, mime: check.mime });
+      okCount += 1;
+    } catch (err) {
+      toast(err.message || '本地存储失败，可能是浏览器空间不足');
+    }
+  }
+  await refreshUploads();
+  renderBackgroundPanel();
+  if (okCount) toast(`已保存 ${okCount} 个文件到本机，点「使用」即可应用`);
+}
+
+function selectUpload(id) {
+  const asset = bgAssets.find((a) => a.id === id);
+  if (!asset) return;
+  background.releaseObjectUrl();
+  const url = URL.createObjectURL(asset.blob);
+  background.objectUrl = url;
+  bgTab = 'upload';
+  applyBackground({
+    type: asset.kind,
+    presetId: '',
+    uploadId: id,
+    customUrl: '',
+    url: '',
+    blur: 6,
+    dim: 48,
+  }, url);
+  toast(`已应用：${asset.name}`);
+}
+
+async function removeUpload(id) {
+  try {
+    await mediaStore.remove(id);
+  } catch {
+    toast('删除失败');
+    return;
+  }
+  await refreshUploads();
+  if (settings.background.uploadId === id) {
+    background.releaseObjectUrl();
+    bgTab = 'motion';
+    applyBackground({ type: 'motion', preset: 'orb-flow', presetId: '', uploadId: '', customUrl: '', url: '', blur: 4, dim: 52 });
+  } else {
+    renderBackgroundPanel();
+  }
+  toast('已从本机删除');
+}
+
+async function restoreBackground() {
+  const b = settings.background;
+  await refreshUploads();
+  if (b.uploadId) {
+    const asset = bgAssets.find((a) => a.id === b.uploadId);
+    if (asset) {
+      const url = URL.createObjectURL(asset.blob);
+      background.objectUrl = url;
+      background.apply({ ...b, url }, settings.theme);
+      return;
+    }
+    // 备份中引用的本地文件在当前设备不存在，安全回退
+    settings.background = { ...b, type: 'motion', preset: 'orb-flow', presetId: '', uploadId: '', url: '' };
+    saveSettings(settings);
+    bgTab = 'motion';
+    background.apply(settings.background, settings.theme);
+    toast('原上传文件不在本机，已恢复默认动效背景');
+    return;
+  }
+  background.apply(b, settings.theme);
+}
+
+function bindBackgroundEvents() {
+  $('bg-type-chips').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-bg-type]');
+    if (!btn) return;
+    bgTab = btn.dataset.bgType;
+    if (bgTab === 'none') {
+      background.releaseObjectUrl();
+      applyBackground({ type: 'none', url: '' });
+      return;
+    }
+    if (bgTab === 'upload') {
+      refreshUploads().then(renderBackgroundPanel);
+      return;
+    }
+    renderBackgroundPanel();
+  });
+
+  $('bg-preset-area').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-bg-preset]');
+    if (btn) selectPreset(btn.dataset.bgPreset, btn.dataset.bgKind);
+  });
+
+  const dropzone = $('bg-dropzone');
+  dropzone.addEventListener('click', () => $('bg-file-input').click());
+  dropzone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('bg-file-input').click(); }
+  });
+  dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('is-dragover'); });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('is-dragover'));
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('is-dragover');
+    handleUploadFiles(e.dataTransfer?.files || []);
+  });
+  $('bg-file-input').addEventListener('change', (e) => {
+    handleUploadFiles(e.target.files || []);
+    e.target.value = '';
+  });
+
+  $('bg-upload-list').addEventListener('click', (e) => {
+    const use = e.target.closest('[data-bg-use]');
+    if (use) return selectUpload(use.dataset.bgUse);
+    const del = e.target.closest('[data-bg-delete]');
+    if (del) return removeUpload(del.dataset.bgDelete);
+  });
+
+  $('bg-url-apply').addEventListener('click', () => {
+    const check = validateExternalUrl($('bg-url-input').value);
+    if (!check.ok) { toast(check.reason); return; }
+    const type = /\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(check.url) ? 'video' : 'image';
+    background.releaseObjectUrl();
+    bgTab = 'custom';
+    applyBackground({ type, url: check.url, customUrl: check.url, presetId: '', uploadId: '', blur: 6, dim: 48 });
+    toast(`已应用${type === 'video' ? '视频' : '图片'}链接，若加载失败请检查直链是否有效`);
+  });
+  $('bg-url-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('bg-url-apply').click();
+  });
+
+  $('bg-dim').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    $('bg-dim-val').textContent = `${v}%`;
+    applyBackground({ dim: v }, background.config.url, false);
+  });
+  $('bg-blur').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    $('bg-blur-val').textContent = `${v} px`;
+    applyBackground({ blur: v }, background.config.url, false);
+  });
+  $('bg-speed').addEventListener('input', (e) => {
+    const v = Number(e.target.value) / 10;
+    $('bg-speed-val').textContent = `${v.toFixed(1)}×`;
+    applyBackground({ speed: v }, background.config.url, false);
+  });
+  $('bg-scope').addEventListener('change', (e) => {
+    applyBackground({ scope: e.target.value }, background.config.url, false);
+  });
+
+  $('btn-bg-reset').addEventListener('click', () => {
+    background.releaseObjectUrl();
+    bgTab = 'motion';
+    applyBackground({ ...DEFAULT_BACKGROUND });
+    toast('背景已恢复默认双环流光');
+  });
+
+  background.onError = (msg) => toast(msg);
 }
 
 function renderChips() {
@@ -103,6 +408,7 @@ function renderDesk(snap = engine.snapshot()) {
   const phase = snap.phase;
   document.body.dataset.mode = phase === 'idle' ? 'idle' : phase;
   visual.setMode(phase === 'idle' ? 'idle' : phase);
+  background.setMode(phase === 'idle' ? 'idle' : phase);
 
   const isRunning = snap.status === 'running';
   const badgeText = phase === 'idle' ? '待命 · 随时开始'
@@ -111,7 +417,7 @@ function renderDesk(snap = engine.snapshot()) {
   $('badge-text').textContent = badgeText;
 
   $('phase-kicker').textContent = phase === 'recovery' ? 'RECOVER · 八分恢复' : 'FOCUS · 专注';
-  $('timer').textContent = formatTime(snap.remainingSec);
+  $('timer').textContent = formatTime(snap.phase === 'idle' ? settings.focusMin * 60 : snap.remainingSec);
   $('ring-progress').style.strokeDashoffset = String(CIRCUMFERENCE * (1 - snap.progress));
 
   if (phase === 'idle') {
@@ -400,6 +706,7 @@ function switchView(name) {
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('is-active', v.id === `view-${name}`));
   if (name === 'ledger') renderLedger();
   if (name === 'sounds') renderSoundGrid();
+  if (name === 'background') refreshUploads().then(() => { if (bgTab === 'upload') renderBackgroundPanel(); });
 }
 
 function selectSoundscape(id) {
@@ -510,6 +817,8 @@ function bindEvents() {
         settings = loadSettings();
         applyTheme();
         renderSettingsUI();
+        bgTab = inferBackgroundTab(settings.background);
+        restoreBackground().then(renderBackgroundPanel);
         renderLedger();
         renderDesk();
         toast(`已导入 ${count} 条记录`);
@@ -558,10 +867,21 @@ function bindEvents() {
 function init() {
   applyTheme();
   renderSettingsUI();
+  renderBackgroundPanel();
   renderDesk();
   renderLedger();
   visual.start();
   bindEvents();
+  bindBackgroundEvents();
+  restoreBackground();
+  const params = new URLSearchParams(location.search);
+  const initialView = params.get('view');
+  if (['desk', 'sounds', 'background', 'ledger', 'method'].includes(initialView)) switchView(initialView);
+  const initialBg = params.get('bg');
+  if (['motion', 'image', 'video', 'upload', 'custom', 'none'].includes(initialBg)) {
+    bgTab = initialBg;
+    renderBackgroundPanel();
+  }
   setInterval(handleTick, 250);
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
